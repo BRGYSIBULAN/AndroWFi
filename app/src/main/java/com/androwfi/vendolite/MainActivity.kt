@@ -1,10 +1,10 @@
 package com.androwfi.vendolite
 
 import android.os.Bundle
+import android.content.Intent
 import android.content.SharedPreferences
 import com.androwfi.vendolite.data.VoucherRepository
 import com.androwfi.vendolite.data.SessionDao
-import com.androwfi.vendolite.portal.CustomerPortalServer
 import com.androwfi.vendolite.portal.findLocalIpv4Address
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -57,10 +57,9 @@ import java.security.SecureRandom
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
-    private var portalServer: CustomerPortalServer? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startForegroundService(Intent(this, PortalForegroundService::class.java))
         val database = Room.databaseBuilder(
             applicationContext,
             VendoDatabase::class.java,
@@ -69,14 +68,8 @@ class MainActivity : ComponentActivity() {
             .addMigrations(VendoDatabase.MIGRATION_1_2)
             .build()
 
-        val repository = VoucherRepository(database)
-        portalServer = CustomerPortalServer(repository)
-        val portalUrl = try {
-            portalServer?.start()
-            findLocalIpv4Address()?.let { "http://$it:8088" } ?: "Portal running • local IP unavailable"
-        } catch (error: Exception) {
-            "Portal unavailable: ${error.message ?: "port 8088 could not start"}"
-        }
+        val portalUrl = findLocalIpv4Address()?.let { "http://$it:8088" }
+            ?: "Portal address unavailable • connect to Wi-Fi"
 
         setContent {
             MaterialTheme {
@@ -95,11 +88,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        portalServer?.stop()
-        portalServer = null
-        super.onDestroy()
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
