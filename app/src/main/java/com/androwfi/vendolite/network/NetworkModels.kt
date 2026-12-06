@@ -1,20 +1,16 @@
 package com.androwfi.vendolite.network
 
-/** Identifies the network platform selected by the operator. */
+/** One logical gateway integration; the Wi-Fi access point can be a separate device. */
 enum class NetworkPlatform {
-    TP_LINK_OMADA,
-    MIKROTIK_ROUTEROS,
-    UBIQUITI_UNIFI,
-    GENERIC_GATEWAY
+    LOCAL_GATEWAY
 }
 
 data class NetworkConnectionConfig(
-    val platform: NetworkPlatform,
     val host: String,
     val port: Int,
-    val username: String,
-    val password: String,
-    val useHttps: Boolean = true
+    val username: String = "",
+    val password: String = "",
+    val useHttps: Boolean = false
 )
 
 data class NetworkClient(
