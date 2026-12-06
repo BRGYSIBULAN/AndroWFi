@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -147,7 +148,7 @@ private fun scanLocalNetwork(context: Context): ScanResult {
 
     val found = kotlinx.coroutines.runBlocking {
         candidates.map { ip ->
-            kotlinx.coroutines.async {
+            async {
                 semaphore.withPermit {
                     val open = ports.filter { port -> isPortOpen(ip, port) }
                     if (open.isEmpty()) null else DiscoveredHost(ip, open, ip == gateway)
