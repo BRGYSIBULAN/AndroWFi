@@ -86,7 +86,7 @@ class PortalForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_wifi)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setContentTitle("AndroWFi Server Running")
             .setContentText("Local voucher portal • port 8088")
             .setContentIntent(openApp)
