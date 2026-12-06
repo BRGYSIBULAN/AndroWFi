@@ -1,27 +1,27 @@
-# AndroWFi Network Adapter Architecture
+# AndroWFi Lite Network Design
 
-## Goal
-Keep the voucher engine and local database vendor-neutral. Network-specific behavior belongs in adapters that implement `NetworkAdapter`.
+## Design goal
+Keep the installation small:
+- One Android phone running AndroWFi as the controller
+- One Wi-Fi access point (for example, TP-Link EAP110 or another compatible AP)
+- The existing internet router / gateway
 
-## Planned targets
-- TP-Link Omada
-- MikroTik RouterOS
-- Ubiquiti UniFi
-- Generic gateway with a documented API, RADIUS, or captive portal interface
+No Omada Controller, mini PC, cloud server, or separate application server is part of the target Lite setup.
 
-## Adapter contract
-Each adapter must explicitly implement:
-- Connection test
-- Capability discovery
-- Connected-client listing
-- Voucher redemption / authorization
-- Per-client block and unblock
-- Per-client bandwidth limits
+## Important network roles
+The access point broadcasts Wi-Fi. The gateway routes internet traffic and must enforce voucher authentication, client blocking, expiration, and bandwidth limits. The Android app can manage those functions only when the gateway exposes a supported control method.
 
-An adapter must return a failure for unsupported operations. The app must never display a successful network action unless the gateway confirms it.
-
-## Important distinction
-An access point broadcasts Wi-Fi; it is not necessarily the gateway that authenticates users, routes traffic, or enforces bandwidth. Compatibility depends on the exact AP model, hardware revision, firmware, controller, and gateway.
+## Software design
+The voucher engine and local Room database stay independent from network hardware. A single `NetworkAdapter` interface connects the app to a compatible local gateway. This keeps the Lite app simple while allowing different AP brands to work behind a gateway with the required capabilities.
 
 ## Current status
-This commit adds only the shared data models, adapter interface, and platform registry. It does **not** yet connect to Omada, MikroTik, UniFi, or a generic gateway. No real network controls are active yet.
+The gateway adapter is not implemented yet. The existing PLDT router and EAP110 have not been verified to expose the required voucher and per-client control functions. The app must show unsupported capabilities honestly and must not claim a voucher or speed limit is active unless the gateway confirms it.
+
+## Required verification before enabling network control
+- Can the gateway redirect new clients to a captive portal?
+- Can it validate a voucher code?
+- Can it track a client's session and expiration?
+- Can it block/unblock a client?
+- Can it enforce per-client download and upload limits?
+
+If the existing gateway cannot do these tasks, the app cannot safely provide full voucher vending with software alone. We should first check whether its existing firmware has the needed capability before adding hardware.
