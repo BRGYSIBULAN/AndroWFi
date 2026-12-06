@@ -194,6 +194,10 @@ private fun VoucherHome(
             }
 
             item {
+                NetworkDeviceDiscoveryCard()
+            }
+
+            item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Gateway connection", style = MaterialTheme.typography.titleMedium)
