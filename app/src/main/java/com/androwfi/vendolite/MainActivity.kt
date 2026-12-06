@@ -190,6 +190,10 @@ private fun VoucherHome(
             }
 
             item {
+                NetworkTopologyDiagnostics()
+            }
+
+            item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Gateway connection", style = MaterialTheme.typography.titleMedium)
