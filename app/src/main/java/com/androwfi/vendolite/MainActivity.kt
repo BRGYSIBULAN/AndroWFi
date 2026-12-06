@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,6 +112,7 @@ private fun VoucherHome(
 ) {
     val vouchers by dao.observeAll().collectAsState(initial = emptyList())
     val sessions by sessionDao.observeAll().collectAsState(initial = emptyList())
+    LaunchedEffect(Unit) { sessionDao.expireFinished(System.currentTimeMillis()) }
     val scope = rememberCoroutineScope()
     var showCreateDialog by remember { mutableStateOf(false) }
     var showGatewayDialog by remember { mutableStateOf(false) }
@@ -162,7 +164,7 @@ private fun VoucherHome(
                         Text("Voucher control", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(5.dp))
                         Text(
-                            "Local voucher storage is ready. Network access enforcement is not connected yet.",
+                            "Voucher codes are stored locally. Portal redemption records sessions; internet access enforcement is not connected yet.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(Modifier.height(14.dp))
@@ -292,7 +294,7 @@ private fun VoucherHome(
 
             item {
                 Text(
-                    "Note: Voucher codes are currently managed on this phone only. They do not yet authenticate or limit devices on the EAP110.",
+                    "Note: Portal redemption validates codes and records sessions locally. It does not yet grant or disconnect internet access on the EAP110.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp)
@@ -519,7 +521,7 @@ private fun CreateVoucherDialog(
                     NumberField("Upload Mbps", upload, Modifier.weight(1f)) { upload = it }
                 }
                 Text(
-                    "Validity countdown starts when the batch is created in this first version.",
+                    "Validity starts when a customer first redeems the voucher.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
