@@ -40,14 +40,18 @@ fun NetworkTopologyDiagnostics() {
     val context = LocalContext.current
     var snapshots by remember { mutableStateOf(readNetworkSnapshots(context)) }
 
+    val activeWifi = snapshots.firstOrNull { it.name == "Wi-Fi" && it.isActive }
+    val activeGateway = activeWifi?.gateways?.takeIf { it != "Not available" }
+    val activeIp = activeWifi?.addresses?.takeIf { it != "Not assigned" }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Phone-only network test", style = MaterialTheme.typography.titleMedium)
+            Text("Wi-Fi controller connection", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Connect to PLDT 5 GHz Wi-Fi, then connect the USB-C Ethernet adapter and refresh. This checks visibility only; it does not enable routing or internet sharing.",
+                "AndroWFi can manage devices on the same local network over Wi-Fi. USB-to-LAN is not required for controller access. In this setup, the Archer AX23 remains the internet gateway; this screen does not turn the phone into a router.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -55,9 +59,28 @@ fun NetworkTopologyDiagnostics() {
                 Text("Refresh network status")
             }
 
-            if (snapshots.isEmpty()) {
-                Text("No network interfaces detected.", style = MaterialTheme.typography.bodyMedium)
+            if (activeWifi != null) {
+                Text(
+                    "Controller network: CONNECTED",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text("Phone IP: ${activeIp ?: "Not assigned"}", style = MaterialTheme.typography.bodyMedium)
+                Text("Router / gateway: ${activeGateway ?: "Not detected"}", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Use the router's DHCP client list to find the EAP110 IP address. The phone and EAP must be on the same LAN for local management.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             } else {
+                Text(
+                    "Connect this phone to the Archer AX23 Wi-Fi to manage devices on its local network.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            if (snapshots.isNotEmpty()) {
                 snapshots.forEachIndexed { index, item ->
                     if (index > 0) Spacer(Modifier.height(4.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -78,25 +101,18 @@ fun NetworkTopologyDiagnostics() {
                         }
                     }
                 }
+            } else {
+                Text("No network interfaces detected.", style = MaterialTheme.typography.bodyMedium)
             }
 
-            val hasWifi = snapshots.any { it.name == "Wi-Fi" }
-            val has5Ghz = snapshots.any { it.name == "Wi-Fi" && it.details.contains("5 GHz") }
-            val hasEthernet = snapshots.any { it.name == "Ethernet" }
             Text(
                 when {
-                    hasWifi && has5Ghz && hasEthernet ->
-                        "Wi-Fi 5 GHz and Ethernet are both visible. Next: test whether Android can share/route PLDT internet through Ethernet."
-                    hasWifi && hasEthernet ->
-                        "Wi-Fi and Ethernet are visible, but 5 GHz is not confirmed. Check the Wi-Fi band and refresh."
-                    hasWifi && has5Ghz ->
-                        "PLDT 5 GHz Wi-Fi detected. Connect the USB-C Ethernet adapter and refresh."
-                    hasWifi ->
-                        "Wi-Fi detected. 5 GHz band is not confirmed and Ethernet is not visible."
-                    hasEthernet ->
-                        "Ethernet detected. Connect to PLDT Wi-Fi and refresh."
+                    activeWifi != null && activeGateway != null ->
+                        "Ready for local discovery. Your router address is ${activeGateway}; find the EAP110 in the Archer DHCP client list."
+                    activeWifi != null ->
+                        "Wi-Fi is connected, but its gateway could not be read. Refresh or reconnect to the Archer AX23."
                     else ->
-                        "Connect to PLDT Wi-Fi, then attach the USB-C Ethernet adapter and refresh."
+                        "No active Wi-Fi connection detected. Connect to the Archer AX23 and refresh."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
@@ -111,6 +127,7 @@ private fun readNetworkSnapshots(context: Context): List<NetworkSnapshot> {
     val networks: List<Network> = manager.allNetworks.toList().distinct()
     val wifiFrequency = try {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION")
         wifi.connectionInfo.frequency
     } catch (_: Exception) {
         0
