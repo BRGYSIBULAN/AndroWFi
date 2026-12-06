@@ -1,11 +1,11 @@
 package com.androwfi.vendolite.network
 
 /**
- * Vendor-neutral contract. Each router/AP vendor integration implements this interface.
- * Implementations must report unsupported operations instead of pretending they succeeded.
+ * Single gateway integration boundary for AndroWFi Lite.
+ * The access point only provides Wi-Fi; the gateway must enforce client access.
+ * Unsupported operations must return Failure and must never be reported as successful.
  */
 interface NetworkAdapter {
-    val platform: NetworkPlatform
     val displayName: String
 
     suspend fun testConnection(
