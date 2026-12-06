@@ -115,7 +115,7 @@ private fun readNetworkSnapshots(context: Context): List<NetworkSnapshot> {
                 .distinct()
                 .joinToString().ifBlank { "Not assigned" },
             gateways = links.routes
-                .filter { it.isDefault }
+                .filter { it.isDefaultRoute }
                 .mapNotNull { it.gateway?.hostAddress }
                 .distinct()
                 .joinToString().ifBlank { "Not available" },
