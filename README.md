@@ -1,25 +1,53 @@
 # AndroWFi – Vendo Lite
 
-A lightweight, Android-based voucher Wi-Fi vendo controller. The project is being developed for a simple setup that can be managed and tested using an Android phone and GitHub Actions.
+AndroWFi is an Android-based Piso WiFi / voucher vendo controller. The Android phone is intended to be the **controller, customer portal host, and network gateway**. The project is local-first and is built through GitHub Actions.
 
-> **Project status:** Early development. Voucher management and a local customer portal are present in the source. The foreground-service implementation has been added but its latest APK build and on-device behavior still need verification.
+> **Project status:** Early development. Voucher management and a local HTTP portal exist in the source. Full gateway routing, captive-portal enforcement, client blocking, bandwidth control, and the target hardware topology are not yet implemented or verified.
+
+## Required target topology
+
+The intended network order is:
+
+```text
+PLDT MODEM / ROUTER
+        |
+        | Upstream internet connection
+        v
+ANDROID PHONE — ANDROWFI CONTROLLER
+        |
+        | Downstream network / routed customer traffic
+        v
+TP-LINK EAP ACCESS POINT
+        |
+        | Customer Wi-Fi
+        v
+CUSTOMER DEVICES
+```
+
+### Role of each device
+
+- **PLDT modem/router:** Supplies the internet connection. The design should not depend on a particular SIM or ISP.
+- **Android phone:** Runs AndroWFi and is intended to act as the central controller, voucher server, customer portal host, session manager, and gateway that enforces customer access.
+- **TP-Link EAP (EAP110 or another compatible model):** Provides Wi-Fi access to customer devices. It is an access point, not the AndroWFi controller.
+- **Customer devices:** Join the EAP Wi-Fi and use the AndroWFi voucher portal before receiving authorized internet access.
+
+**No Omada Controller, OC200, mini PC, Raspberry Pi, separate server, or other controller device is part of the target design.** The Android phone is the only controller.
+
+### Critical networking requirement
+
+The Android phone must be able to receive upstream internet from the PLDT modem and provide a separate downstream network to the EAP, while routing customer traffic through AndroWFi. A phone that is merely connected as another Wi-Fi client on the PLDT modem's network cannot block or authorize the other clients' internet traffic.
+
+Android routing/forwarding, the required network interfaces, DHCP/addressing, DNS/portal access, and per-client traffic enforcement must therefore be implemented and tested on the actual phone. Do not treat the target topology as working until those tests pass. The EAP must not be connected in a way that lets customer traffic bypass the Android gateway.
 
 ## Project goals
 
-- Keep the setup simple and low-cost.
-- Use one Android phone as the local controller.
-- Support voucher creation, redemption, and session records.
-- Work locally without requiring Supabase or another cloud backend.
-- Add real Wi-Fi access control only through a compatible router/gateway integration.
-
-## Target setup
-
-- **Android phone:** AndroWFi controller and local portal host
-- **Access point:** TP-Link EAP110 (or another compatible AP)
-- **Internet:** Existing PLDT connection and router/gateway
-- **Development/build:** GitHub repository and GitHub Actions
-
-The Lite design does not require an Omada Controller, mini PC, cloud server, or separate application server.
+- Recreate the core behavior of a Piso WiFi voucher system.
+- Use one Android phone as the only controller and enforcement point.
+- Use the existing PLDT internet connection as the upstream source.
+- Use a TP-Link EAP as the customer Wi-Fi access point.
+- Support voucher creation, redemption, timed sessions, pause/play, and customer monitoring.
+- Enforce internet authorization, expiration, and speed policies at the gateway.
+- Keep voucher data and session records local; avoid paid cloud services and a separate controller.
 
 ## Features present in source
 
@@ -40,27 +68,32 @@ The Lite design does not require an Omada Controller, mini PC, cloud server, or 
 ### Gateway settings
 - Configure a gateway host/IP address and port.
 - Run a TCP reachability check to the configured address.
+- Gateway adapter contracts are architectural foundations only; no working PLDT or TP-Link EAP enforcement adapter is currently included.
 
 ### Background operation
 - A foreground-service implementation has been added to host the local portal separately from the main screen.
-- It displays an ongoing Android notification while the service is running.
+- It is intended to display an ongoing Android notification while the service is running.
 - **Not yet verified:** latest build success, behavior when the app is backgrounded or the screen is locked, and recovery after Android terminates the process.
 
 ## Current limitations
 
-The current portal is a local voucher validation and session-recording feature. It does **not** by itself provide full Wi-Fi vendo enforcement.
+The current portal is a local voucher validation and session-recording feature. It does **not** yet provide full Piso WiFi enforcement.
 
-The following still require implementation and testing:
+The following still require implementation and real-device testing:
 
-- Automatic captive-portal redirection for newly connected Wi-Fi clients.
-- Actual internet authorization and disconnection when a session expires.
+- Android phone operating as the actual upstream-to-downstream gateway in the target topology.
+- A supported way to connect the PLDT modem to the phone and the phone to the EAP without customer traffic bypassing the phone.
+- DHCP, DNS, routing, and customer network configuration for the downstream EAP network.
+- Automatic captive-portal discovery/redirection and access to the portal before voucher redemption.
+- Actual internet authorization and disconnection when a session expires or is paused.
 - Enforcing each voucher's download and upload speed limits.
 - Discovering connected clients and reliably identifying their devices.
-- Blocking and unblocking clients through the router/gateway.
-- Confirmed integration with the PLDT router and TP-Link EAP110.
-- Reliable background operation and restart behavior on real Android devices.
+- Blocking and unblocking individual customers at the Android gateway.
+- Anti-tethering controls, if technically enforceable on the selected network path.
+- Confirmed compatibility with the selected PLDT modem, Android phone, and TP-Link EAP.
+- Reliable background operation and restart behavior on the actual Android device.
 
-An access point provides Wi-Fi connectivity, but it does not automatically provide voucher authentication or per-user bandwidth enforcement. Those controls must be supported by a compatible gateway/router and integrated with AndroWFi.
+An EAP access point provides Wi-Fi connectivity; it does not automatically make the Android phone a gateway or enforce AndroWFi vouchers. All customer traffic must pass through the Android phone for AndroWFi to enforce access and session policies. If the phone cannot provide that routing and enforcement with the available interfaces and Android version, the exact target topology cannot deliver full Piso WiFi behavior without changing the network hardware or topology.
 
 ## Technology
 
@@ -80,16 +113,17 @@ GitHub Actions builds a debug APK when changes are pushed to the `main` branch.
 3. Wait for the workflow to complete successfully.
 4. Download the `debug-apk` artifact from that successful run.
 
-A successful build confirms that the source compiles. It does not prove that router integration or real Wi-Fi access control works.
+A successful build confirms that the source compiles. It does not prove that Android gateway routing, router/AP integration, captive portal redirection, or real Wi-Fi access control works.
 
 ## Development roadmap
 
-1. Verify the latest foreground-service build.
-2. Test portal availability while the app is in the background and the screen is locked.
-3. Add clear server running/stopped status and service controls in the app.
-4. Improve service recovery and Android battery-management guidance.
-5. Test the existing router/AP capabilities before implementing gateway-specific controls.
-6. Implement and verify actual client authorization, expiration, blocking, and speed enforcement only when supported by the gateway.
+1. Verify the latest foreground-service build and expose clear server status/errors in the app.
+2. Validate the target physical network path: PLDT upstream → Android controller → EAP downstream.
+3. Confirm the Android phone can route and forward customer traffic between the two sides without a bypass.
+4. Implement downstream DHCP/DNS and a customer portal reachable before authentication.
+5. Implement gateway-level voucher authorization, pause/play, and automatic expiry enforcement.
+6. Implement per-client upload/download rate enforcement and connected-client monitoring.
+7. Test reconnect, screen-lock, background, reboot, and long-running session behavior on the actual phone and EAP.
 
 ## Offline-first approach
 
