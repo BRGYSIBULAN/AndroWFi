@@ -1,6 +1,7 @@
 package com.androwfi.vendolite
 
 import android.os.Bundle
+import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,10 @@ import com.androwfi.vendolite.data.VendoDatabase
 import com.androwfi.vendolite.data.Voucher
 import com.androwfi.vendolite.data.VoucherDao
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.security.SecureRandom
 import java.util.Locale
 
@@ -61,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    VoucherHome(database.voucherDao())
+                    VoucherHome(database.voucherDao(), getSharedPreferences("gateway_settings", MODE_PRIVATE))
                 }
             }
         }
@@ -70,10 +75,15 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VoucherHome(dao: VoucherDao) {
+private fun VoucherHome(dao: VoucherDao, preferences: SharedPreferences) {
     val vouchers by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showGatewayDialog by remember { mutableStateOf(false) }
+    var gatewayHost by remember { mutableStateOf(preferences.getString("host", "") ?: "") }
+    var gatewayPort by remember { mutableStateOf(preferences.getInt("port", 80).toString()) }
+    var gatewayTestMessage by remember { mutableStateOf("Not tested") }
+    var isTestingGateway by remember { mutableStateOf(false) }
 
     val availableCount = vouchers.count {
         it.status == Voucher.STATUS_AVAILABLE && it.expiresAt > System.currentTimeMillis()
@@ -127,6 +137,24 @@ private fun VoucherHome(dao: VoucherDao) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("＋  Create vouchers")
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Gateway connection", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (gatewayHost.isBlank()) "No gateway address configured" else "$gatewayHost:$gatewayPort",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(gatewayTestMessage, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { showGatewayDialog = true }) {
+                            Text("Gateway settings")
                         }
                     }
                 }
@@ -199,6 +227,40 @@ private fun VoucherHome(dao: VoucherDao) {
         }
     }
 
+    if (showGatewayDialog) {
+        GatewaySettingsDialog(
+            initialHost = gatewayHost,
+            initialPort = gatewayPort,
+            isTesting = isTestingGateway,
+            onDismiss = { showGatewayDialog = false },
+            onSave = { host, port ->
+                gatewayHost = host
+                gatewayPort = port.toString()
+                preferences.edit().putString("host", host).putInt("port", port).apply()
+                gatewayTestMessage = "Settings saved • connection not verified"
+                showGatewayDialog = false
+            },
+            onTest = { host, port ->
+                scope.launch {
+                    isTestingGateway = true
+                    gatewayTestMessage = "Testing gateway address..."
+                    val result = withContext(Dispatchers.IO) {
+                        try {
+                            Socket().use { socket ->
+                                socket.connect(InetSocketAddress(host, port), 2500)
+                            }
+                            "Network endpoint reachable • API compatibility not verified"
+                        } catch (error: Exception) {
+                            "Connection failed: ${error.message ?: "endpoint unavailable"}"
+                        }
+                    }
+                    gatewayTestMessage = result
+                    isTestingGateway = false
+                }
+            }
+        )
+    }
+
     if (showCreateDialog) {
         CreateVoucherDialog(
             onDismiss = { showCreateDialog = false },
@@ -227,6 +289,66 @@ private fun VoucherHome(dao: VoucherDao) {
             }
         )
     }
+}
+
+
+@Composable
+private fun GatewaySettingsDialog(
+    initialHost: String,
+    initialPort: String,
+    isTesting: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, Int) -> Unit,
+    onTest: (String, Int) -> Unit
+) {
+    var host by remember { mutableStateOf(initialHost) }
+    var port by remember { mutableStateOf(initialPort) }
+    val parsedPort = port.toIntOrNull()
+    val valid = host.isNotBlank() && parsedPort != null && parsedPort in 1..65535
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Gateway settings") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Enter the local IP address or hostname of the router/gateway.")
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it.trim() },
+                    label = { Text("Gateway IP / Host") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { port = it.filter(Char::isDigit) },
+                    label = { Text("Port") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Test checks only whether this TCP port can be reached. It does not confirm voucher, captive portal, or speed-control support.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(host, parsedPort!!) }, enabled = valid) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = { onTest(host, parsedPort!!) },
+                    enabled = valid && !isTesting
+                ) { Text(if (isTesting) "Testing..." else "Test") }
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
+        }
+    )
 }
 
 @Composable
