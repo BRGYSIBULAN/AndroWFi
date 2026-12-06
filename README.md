@@ -1,17 +1,25 @@
 # AndroWFi – Vendo Lite
 
-Android-based voucher WiFi vending controller.
+Android-based, lightweight voucher Wi-Fi management app.
+
+## Target setup
+- One Android phone as the AndroWFi controller
+- One Wi-Fi access point (TP-Link EAP110 or another compatible AP)
+- Existing internet router / gateway
+
+The Lite design avoids requiring an Omada Controller, mini PC, cloud server, or separate application server.
 
 ## Current development stage
-This repository contains the Android application foundation and dashboard prototype. Voucher persistence, network enforcement, EAP110 integration, speed testing, and device scheduling will be implemented in later milestones.
+The app foundation, local voucher database, voucher manager UI, and a single generic gateway adapter contract are in the repository. Actual gateway communication, captive portal, voucher redemption, client monitoring, and bandwidth enforcement are not implemented yet.
 
-## Planned modules
-- Dashboard and system status
-- Voucher generation and redemption
-- Connected-user management
-- Per-user block / unblock and separate schedules
-- WAN speed test and network monitoring
-- Pluggable network adapter architecture for TP-Link Omada, MikroTik RouterOS, UniFi, and generic gateways (integration roadmap)
+## Planned Lite modules
+- Local voucher generation and management
+- Simple gateway connection settings
+- Customer voucher login portal
+- Connected-client list
+- Manual block / unblock and session expiration
+- Per-client bandwidth limits where supported
+- Basic WAN / access point status
 
 ## Technology
 - Kotlin
@@ -21,9 +29,7 @@ This repository contains the Android application foundation and dashboard protot
 - GitHub Actions Android build
 
 ## Build
-Open this repository in Android Studio (recent stable version), allow Gradle sync, then run the `app` configuration.
+GitHub Actions builds a debug APK on pushes and pull requests to `main`.
 
-The GitHub Actions workflow also builds a debug APK on pushes and pull requests to `main`.
-
-## Important network note
-The Android app UI does not itself enforce voucher access or per-device bandwidth limits. A vendor-neutral adapter interface and platform registry now define the integration boundary. Actual Omada, MikroTik, UniFi, and generic gateway adapters are not implemented yet. Those features require a compatible gateway / captive portal integration. AP hardware, firmware, controller, and gateway capabilities must be verified before enabling network controls.
+## Network limitation
+An access point broadcasts Wi-Fi but does not necessarily authenticate vouchers or enforce bandwidth. Those controls must be supported by the existing gateway/router. The Android app cannot create those network capabilities by itself. We will target the user's existing hardware first and only add hardware if testing proves it is necessary.
