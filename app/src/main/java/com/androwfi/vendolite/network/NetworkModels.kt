@@ -1,8 +1,14 @@
 package com.androwfi.vendolite.network
 
-/** One logical gateway integration; the Wi-Fi access point can be a separate device. */
+/**
+ * Gateway integrations are independent of the SIM or ISP.
+ * A platform is only usable after a real adapter has been implemented and verified.
+ */
 enum class NetworkPlatform {
-    LOCAL_GATEWAY
+    LOCAL_GATEWAY,
+    MIKROTIK_ROUTEROS,
+    OPENWRT,
+    OMADA_CONTROLLER
 }
 
 data class NetworkConnectionConfig(
@@ -32,7 +38,12 @@ data class NetworkCapabilities(
     val canListClients: Boolean = false,
     val canSetClientAccess: Boolean = false,
     val canApplyBandwidthLimit: Boolean = false
-)
+) {
+    /** True only when every capability required for a full voucher vending flow is present. */
+    val supportsFullVoucherControl: Boolean
+        get() = canAuthenticateVoucher && canListClients &&
+            canSetClientAccess && canApplyBandwidthLimit
+}
 
 sealed interface AdapterResult<out T> {
     data class Success<T>(val value: T) : AdapterResult<T>
