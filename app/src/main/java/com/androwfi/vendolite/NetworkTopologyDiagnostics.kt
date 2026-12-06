@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.LinkProperties
+import android.net.wifi.WifiManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +30,9 @@ private data class NetworkSnapshot(
     val interfaceName: String,
     val addresses: String,
     val gateways: String,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val hasDefaultRoute: Boolean,
+    val details: String
 )
 
 @Composable
@@ -43,9 +45,9 @@ fun NetworkTopologyDiagnostics() {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Network topology check", style = MaterialTheme.typography.titleMedium)
+            Text("Phone-only network test", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Checks which network interfaces Android can currently see. This is diagnostic only; it does not enable routing or block customer internet.",
+                "Connect to PLDT 5 GHz Wi-Fi, then connect the USB-C Ethernet adapter and refresh. This checks visibility only; it does not enable routing or internet sharing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -67,23 +69,34 @@ fun NetworkTopologyDiagnostics() {
                             Text("Interface: ${item.interfaceName}", style = MaterialTheme.typography.bodySmall)
                             Text("IP: ${item.addresses}", style = MaterialTheme.typography.bodySmall)
                             Text("Gateway: ${item.gateways}", style = MaterialTheme.typography.bodySmall)
+                            Text(item.details, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (item.hasDefaultRoute) "Default route: YES" else "Default route: no",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
             }
 
             val hasWifi = snapshots.any { it.name == "Wi-Fi" }
+            val has5Ghz = snapshots.any { it.name == "Wi-Fi" && it.details.contains("5 GHz") }
             val hasEthernet = snapshots.any { it.name == "Ethernet" }
             Text(
                 when {
+                    hasWifi && has5Ghz && hasEthernet ->
+                        "Wi-Fi 5 GHz and Ethernet are both visible. Next: test whether Android can share/route PLDT internet through Ethernet."
                     hasWifi && hasEthernet ->
-                        "Both Wi-Fi and Ethernet are visible. Next step: verify which is PLDT upstream and which leads to the EAP."
+                        "Wi-Fi and Ethernet are visible, but 5 GHz is not confirmed. Check the Wi-Fi band and refresh."
+                    hasWifi && has5Ghz ->
+                        "PLDT 5 GHz Wi-Fi detected. Connect the USB-C Ethernet adapter and refresh."
                     hasWifi ->
-                        "Wi-Fi detected. Ethernet/OTG downstream is not currently visible."
+                        "Wi-Fi detected. 5 GHz band is not confirmed and Ethernet is not visible."
                     hasEthernet ->
-                        "Ethernet detected. Wi-Fi upstream is not currently visible."
+                        "Ethernet detected. Connect to PLDT Wi-Fi and refresh."
                     else ->
-                        "Connect the phone to the PLDT network, then refresh. Connect the EAP-side Ethernet adapter when available."
+                        "Connect to PLDT Wi-Fi, then attach the USB-C Ethernet adapter and refresh."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
@@ -95,7 +108,20 @@ fun NetworkTopologyDiagnostics() {
 private fun readNetworkSnapshots(context: Context): List<NetworkSnapshot> {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val active = manager.activeNetwork
-    val networks = manager.allNetworks.toList().distinct()
+    val networks: List<Network> = manager.allNetworks.toList().distinct()
+    val wifiFrequency = try {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        wifi.connectionInfo.frequency
+    } catch (_: Exception) {
+        0
+    }
+    val wifiBand = when (wifiFrequency) {
+        in 2400..2500 -> "2.4 GHz"
+        in 4900..5900 -> "5 GHz"
+        in 5925..7125 -> "6 GHz"
+        else -> "Band unavailable"
+    }
+
     return networks.mapNotNull { network ->
         val capabilities = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
         val links = manager.getLinkProperties(network) ?: return@mapNotNull null
@@ -107,6 +133,7 @@ private fun readNetworkSnapshots(context: Context): List<NetworkSnapshot> {
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "Bluetooth"
             else -> "Other network"
         }
+        val defaultRoute = links.routes.any { it.isDefaultRoute }
         NetworkSnapshot(
             name = name,
             interfaceName = links.interfaceName ?: "Unknown",
@@ -119,7 +146,9 @@ private fun readNetworkSnapshots(context: Context): List<NetworkSnapshot> {
                 .mapNotNull { it.gateway?.hostAddress }
                 .distinct()
                 .joinToString().ifBlank { "Not available" },
-            isActive = network == active
+            isActive = network == active,
+            hasDefaultRoute = defaultRoute,
+            details = if (name == "Wi-Fi") "Wi-Fi band: $wifiBand (frequency: ${if (wifiFrequency > 0) "${wifiFrequency} MHz" else "unavailable"})" else "Transport detected"
         )
     }.sortedWith(compareBy<NetworkSnapshot> { !it.isActive }.thenBy { it.name })
 }
