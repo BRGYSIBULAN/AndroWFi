@@ -63,7 +63,6 @@ class CustomerPortalServer(
             RedemptionResult.NotFound -> "Voucher code not found."
             RedemptionResult.AlreadyUsed -> "This voucher has already been used."
             RedemptionResult.Blocked -> "This voucher is blocked. Please contact the operator."
-            RedemptionResult.Expired -> "This voucher has expired."
             null -> error ?: "Unable to process this voucher."
         }
         val safeMessage = message.replace("&", "&amp;").replace("<", "&lt;")
