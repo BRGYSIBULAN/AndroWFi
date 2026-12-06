@@ -2,6 +2,10 @@ package com.androwfi.vendolite
 
 import android.os.Bundle
 import android.content.SharedPreferences
+import com.androwfi.vendolite.data.VoucherRepository
+import com.androwfi.vendolite.data.SessionDao
+import com.androwfi.vendolite.portal.CustomerPortalServer
+import com.androwfi.vendolite.portal.findLocalIpv4Address
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -52,13 +56,26 @@ import java.security.SecureRandom
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private var portalServer: CustomerPortalServer? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = Room.databaseBuilder(
             applicationContext,
             VendoDatabase::class.java,
             "androwfi-vendo.db"
-        ).build()
+        )
+            .addMigrations(VendoDatabase.MIGRATION_1_2)
+            .build()
+
+        val repository = VoucherRepository(database)
+        portalServer = CustomerPortalServer(repository)
+        val portalUrl = try {
+            portalServer?.start()
+            findLocalIpv4Address()?.let { "http://$it:8088" } ?: "Portal running • local IP unavailable"
+        } catch (error: Exception) {
+            "Portal unavailable: ${error.message ?: "port 8088 could not start"}"
+        }
 
         setContent {
             MaterialTheme {
@@ -66,17 +83,34 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    VoucherHome(database.voucherDao(), getSharedPreferences("gateway_settings", MODE_PRIVATE))
+                    VoucherHome(
+                        database.voucherDao(),
+                        database.sessionDao(),
+                        getSharedPreferences("gateway_settings", MODE_PRIVATE),
+                        portalUrl
+                    )
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        portalServer?.stop()
+        portalServer = null
+        super.onDestroy()
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VoucherHome(dao: VoucherDao, preferences: SharedPreferences) {
+private fun VoucherHome(
+    dao: VoucherDao,
+    sessionDao: SessionDao,
+    preferences: SharedPreferences,
+    portalUrl: String
+) {
     val vouchers by dao.observeAll().collectAsState(initial = emptyList())
+    val sessions by sessionDao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showCreateDialog by remember { mutableStateOf(false) }
     var showGatewayDialog by remember { mutableStateOf(false) }
@@ -145,6 +179,21 @@ private fun VoucherHome(dao: VoucherDao, preferences: SharedPreferences) {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Customer voucher portal", style = MaterialTheme.typography.titleMedium)
+                        Text(portalUrl, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "Open this address from a device connected to the same Wi-Fi. Automatic captive redirection is not enabled.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text("Gateway connection", style = MaterialTheme.typography.titleMedium)
                         Text(
                             if (gatewayHost.isBlank()) "No gateway address configured" else "$gatewayHost:$gatewayPort",
@@ -168,6 +217,31 @@ private fun VoucherHome(dao: VoucherDao, preferences: SharedPreferences) {
                     SummaryCard("Available", availableCount.toString(), Modifier.weight(1f))
                     SummaryCard("Used", usedCount.toString(), Modifier.weight(1f))
                     SummaryCard("Expired", expiredCount.toString(), Modifier.weight(1f))
+                }
+            }
+
+            item {
+                Text(
+                    "Sessions (${sessions.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            items(sessions.take(10), key = { "session-${it.id}" }) { session ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(session.voucherCode, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Client: ${session.clientAddress ?: "Unknown"}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val sessionStatus = if (session.endsAt <= System.currentTimeMillis()) "EXPIRED" else "ACTIVE"
+                        Text(
+                            "$sessionStatus • Ends ${java.text.SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(java.util.Date(session.endsAt))}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
 
@@ -279,7 +353,7 @@ private fun VoucherHome(dao: VoucherDao, preferences: SharedPreferences) {
                         downloadMbps = download,
                         uploadMbps = upload,
                         createdAt = now,
-                        expiresAt = now + hours * 60L * 60L * 1000L
+                        expiresAt = Long.MAX_VALUE
                     )
                 }
                 scope.launch {
