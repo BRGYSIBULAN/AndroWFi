@@ -7,7 +7,6 @@ sealed interface RedemptionResult {
     data object NotFound : RedemptionResult
     data object AlreadyUsed : RedemptionResult
     data object Blocked : RedemptionResult
-    data object Expired : RedemptionResult
 }
 
 class VoucherRepository(
@@ -32,16 +31,12 @@ class VoucherRepository(
             }
 
             val now = System.currentTimeMillis()
-            if (voucher.expiresAt <= now) {
-                return@withTransaction RedemptionResult.Expired
-            }
-
-            val changed = voucherDao.markUsedIfAvailable(voucher.id, now)
+            val end = now + voucher.durationMinutes * 60_000L
+            val changed = voucherDao.markUsedIfAvailable(voucher.id, end)
             if (changed != 1) {
                 return@withTransaction RedemptionResult.AlreadyUsed
             }
 
-            val end = minOf(voucher.expiresAt, now + voucher.durationMinutes * 60_000L)
             val session = VoucherSession(
                 voucherId = voucher.id,
                 voucherCode = voucher.code,
