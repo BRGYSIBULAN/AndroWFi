@@ -1,27 +1,55 @@
 # AndroWFi Lite Network Design
 
 ## Design goal
-Keep the installation small:
+Keep the controller local and independent of the internet provider:
 - One Android phone running AndroWFi as the controller
 - One Wi-Fi access point (for example, TP-Link EAP110 or another compatible AP)
-- The existing internet router / gateway
+- An existing internet router / gateway
+- Any upstream connection may be used: GOMO, Globe, Smart, DITO, TM, PLDT fiber, or another ISP
 
-No Omada Controller, mini PC, cloud server, or separate application server is part of the target Lite setup.
+The SIM and ISP provide upstream internet only. They do not provide voucher authentication by themselves.
 
 ## Important network roles
-The access point broadcasts Wi-Fi. The gateway routes internet traffic and must enforce voucher authentication, client blocking, expiration, and bandwidth limits. The Android app can manage those functions only when the gateway exposes a supported control method.
+- **Android controller:** stores vouchers, serves the local customer portal, and coordinates a supported gateway adapter.
+- **Access point:** broadcasts Wi-Fi to customer devices.
+- **Gateway:** routes traffic and must enforce voucher authentication, client blocking, expiration, and bandwidth limits.
+- **SIM / ISP:** supplies internet connectivity. AndroWFi should not need a different voucher engine for each provider.
 
-## Software design
-The voucher engine and local Room database stay independent from network hardware. A single `NetworkAdapter` interface connects the app to a compatible local gateway. This keeps the Lite app simple while allowing different AP brands to work behind a gateway with the required capabilities.
+The controller and customer devices must be able to communicate on the same local network for the current local portal test. Client/AP isolation can prevent this.
+
+## Adapter architecture
+The app uses a single `NetworkAdapter` contract so vendor-specific implementations can be added without coupling voucher storage to router code.
+
+Registered platform identifiers:
+- `LOCAL_GATEWAY` — generic integration slot; no standardized API is assumed.
+- `MIKROTIK_ROUTEROS` — planned.
+- `OPENWRT` — planned.
+- `OMADA_CONTROLLER` — planned; requires a supported controller/API and does not imply that a standalone EAP110 exposes voucher control.
+
+The registry supports registering and retrieving adapters by platform. A platform is considered implemented only when application code registers a real adapter. The profile list must never be interpreted as proof that the router is supported.
+
+## Required adapter behavior
+A production adapter must explicitly report capabilities and implement:
+- connection test against the actual management API (not only a reachable TCP port)
+- client discovery
+- voucher/session authentication
+- client allow/block
+- per-client download and upload limits
+- expiry enforcement or a reliable mechanism for AndroWFi to remove access at expiry
+
+A successful TCP connection alone is not API compatibility. Unsupported operations must return a failure and must never be shown as successful.
 
 ## Current status
-The gateway adapter is not implemented yet. The existing PLDT router and EAP110 have not been verified to expose the required voucher and per-client control functions. The app must show unsupported capabilities honestly and must not claim a voucher or speed limit is active unless the gateway confirms it.
+This commit adds ISP-independent platform identifiers, capability completeness checking, and an extensible adapter registry. It does **not** add a working MikroTik, OpenWrt, Omada, PLDT, or SIM-modem adapter. Real internet authorization, automatic captive redirection, client disconnection, and bandwidth enforcement remain unimplemented.
 
-## Required verification before enabling network control
-- Can the gateway redirect new clients to a captive portal?
-- Can it validate a voucher code?
-- Can it track a client's session and expiration?
-- Can it block/unblock a client?
-- Can it enforce per-client download and upload limits?
+## Verification before enabling network control
+For each target gateway and firmware, verify:
+1. Is there a documented local management API?
+2. Can it identify clients reliably (preferably by MAC and IP)?
+3. Can it redirect unauthenticated clients to a captive portal?
+4. Can it authorize a voucher session and track its expiry?
+5. Can it block/unblock a specific client?
+6. Can it enforce per-client download and upload limits?
+7. Does it work without a cloud subscription or controller dependency?
 
-If the existing gateway cannot do these tasks, the app cannot safely provide full voucher vending with software alone. We should first check whether its existing firmware has the needed capability before adding hardware.
+If an existing modem/router cannot do these tasks, AndroWFi cannot provide full voucher vending with the Android app and access point alone. Choose a compatible gateway before promising network enforcement.
