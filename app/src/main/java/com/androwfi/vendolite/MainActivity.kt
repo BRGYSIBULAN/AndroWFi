@@ -1,6 +1,9 @@
 package com.androwfi.vendolite
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Intent
 import android.content.SharedPreferences
 import com.androwfi.vendolite.data.VoucherRepository
@@ -59,6 +62,11 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
         startForegroundService(Intent(this, PortalForegroundService::class.java))
         val database = Room.databaseBuilder(
             applicationContext,
